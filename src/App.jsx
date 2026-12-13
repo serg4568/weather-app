@@ -3,7 +3,8 @@ import {
   Search, MapPin, RefreshCw, AlertCircle, Settings, X, ChevronRight,
   ChevronLeft, Sun, Wind, Droplets, Eye, Gauge, Compass, Thermometer,
   Navigation, Star, Radio, BellRing, Check,
-  CloudRain, CloudSnow, CloudHail, Snowflake, Droplet, Sparkles
+  CloudRain, CloudSnow, CloudHail, Snowflake, Droplet, Sparkles,
+  BarChart2, List
 } from 'lucide-react';
 
 // ==========================================
@@ -19,19 +20,31 @@ const WindArrow = ({ deg = 0, size = 12, className = "" }) => (
   />
 );
 
-// Универсальный рендер PNG-иконки
-const WeatherIcon = ({ iconCode, isDay = true, provider = "twc", size = 24, className = "" }) => {
-  let folder = "weather-icons";
-  if (provider === "accuweather") folder = "accuicons";
-  if (provider === "here") folder = "hereicons";
+// Перевод градусов направления ветра в румб на русском языке
+const degreesToCardinalRu = (deg) => {
+  if (deg === null || deg === undefined || isNaN(deg)) return "—";
+  const dirs = ["С", "ССВ", "СВ", "ВСВ", "В", "ВЮВ", "ЮВ", "ЮЮВ", "Ю", "ЮЮЗ", "ЮЗ", "ЗЮЗ", "З", "ЗСЗ", "СЗ", "ССЗ"];
+  const idx = Math.round(((deg % 360) + 360) % 360 / 22.5) % 16;
+  return dirs[idx];
+};
 
-  const code = iconCode !== undefined && iconCode !== null ? iconCode : (isDay ? 1 : 33);
-  const iconPath = `/${folder}/${code}.png`;
+// Универсальный рендер PNG-иконки (поддержка локальных иконок и Google iconBaseUri)
+const WeatherIcon = ({ iconCode, iconUrl = null, isDay = true, provider = "twc", size = 24, className = "" }) => {
+  let iconPath = iconUrl;
+
+  if (!iconPath) {
+    let folder = "weather-icons";
+    if (provider === "accuweather") folder = "accuicons";
+    if (provider === "here") folder = "hereicons";
+
+    const code = iconCode !== undefined && iconCode !== null ? iconCode : (isDay ? 1 : 33);
+    iconPath = `/${folder}/${code}.png`;
+  }
 
   return (
     <img
       src={iconPath}
-      alt={`Иконка ${code}`}
+      alt={`Иконка погоды`}
       width={size}
       height={size}
       className={`object-contain inline-block shrink-0 ${className}`}
@@ -72,6 +85,18 @@ const formatApiDateString = (timeStr) => {
   return datePart;
 };
 
+// Число месяца строго из даты API (для кружка на графике)
+const getApiDayNumber = (timeStr) => {
+  if (!timeStr || typeof timeStr !== 'string') return '';
+  const datePart = timeStr.includes('T') ? timeStr.split('T')[0] : timeStr;
+  const parts = datePart.split('-');
+  if (parts.length === 3) {
+    const day = parseInt(parts[2], 10);
+    return isNaN(day) ? '' : String(day);
+  }
+  return '';
+};
+
 // Функция получения названия дня недели строго по дате API
 const getApiWeekdayString = (timeStr) => {
   if (!timeStr || typeof timeStr !== 'string') return '';
@@ -81,7 +106,6 @@ const getApiWeekdayString = (timeStr) => {
     const y = parts[0];
     const m = parts[1];
     const d = parts[2];
-    // Zeller-подобный детерминированный расчет дня недели по григорианскому календарю (0 = вс)
     const t = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
     const adjY = m < 3 ? y - 1 : y;
     const dayOfWeek = (adjY + Math.floor(adjY / 4) - Math.floor(adjY / 100) + Math.floor(adjY / 400) + t[m - 1] + d) % 7;
@@ -150,7 +174,7 @@ const PrecipDisplay = ({ rain = 0, snow = 0, ice = 0, total = 0 }) => {
   if (s > 0) {
     items.push({
       id: 'snow',
-      icon: <Snowflake size={9} className="text-zinc-400 shrink-0" />,
+      icon: <Snowflake size={9} className="text-zinc-300 shrink-0" />,
       text: `${s.toFixed(1)} см`
     });
   }
@@ -226,6 +250,7 @@ const adaptTwcData = (raw, pwsStationInfo = null) => {
     feelsLikePhrase: null,
     wxPhraseLong: currentRaw.wxPhraseLong || "Ясно",
     iconCode: currentRaw.iconCode,
+    iconUrl: null,
     isDay: currentRaw.dayOrNight !== 'N',
     windSpeed: currentRaw.windSpeed ?? 0,
     windDirection: currentRaw.windDirection ?? 0,
@@ -263,6 +288,7 @@ const adaptTwcData = (raw, pwsStationInfo = null) => {
       temperature: Math.round(hourlyRaw.temperature?.[i] ?? 0),
       isDay: hourlyRaw.dayOrNight?.[i] === 'D',
       iconCode: hourlyRaw.iconCode?.[i],
+      iconUrl: null,
       phrase: hourlyRaw.wxPhraseLong?.[i] || "",
       precipChance: hourlyRaw.precipChance?.[i] ?? 0,
       rain, snow, ice, total,
@@ -297,7 +323,6 @@ const adaptTwcData = (raw, pwsStationInfo = null) => {
       ? Math.round(dailyRaw.temperatureMin[i])
       : Math.round(dailyRaw.calendarDayTemperatureMin?.[i] ?? 0);
 
-    // День недели берется напрямую из массива TWC API dailyRaw.dayOfWeek
     const apiDayName = dailyRaw.dayOfWeek?.[i] || getApiWeekdayString(dTimes[i]);
 
     daily.push({
@@ -307,6 +332,7 @@ const adaptTwcData = (raw, pwsStationInfo = null) => {
       minTemp,
       day: {
         iconCode: dp.iconCode?.[dIdx] ?? 44,
+        iconUrl: null,
         temp: dp.temperature?.[dIdx] !== null && dp.temperature?.[dIdx] !== undefined 
           ? Math.round(dp.temperature[dIdx]) 
           : maxTemp,
@@ -319,6 +345,7 @@ const adaptTwcData = (raw, pwsStationInfo = null) => {
       },
       night: {
         iconCode: dp.iconCode?.[nIdx] ?? 44,
+        iconUrl: null,
         temp: dp.temperature?.[nIdx] !== null && dp.temperature?.[nIdx] !== undefined 
           ? Math.round(dp.temperature[nIdx]) 
           : minTemp,
@@ -353,6 +380,7 @@ const adaptAccuWeatherData = (currentConditionsRaw, hourlyRaw, dailyRaw, minuteC
     feelsLikePhrase,
     wxPhraseLong: cur.WeatherText || cur.IconPhrase || "Ясно",
     iconCode: cur.WeatherIcon,
+    iconUrl: null,
     isDay: cur.IsDayTime !== undefined ? cur.IsDayTime : (cur.IsDaylight ?? true),
     windSpeed: Math.round(cur.Wind?.Speed?.Metric?.Value ?? cur.Wind?.Speed?.Value ?? 0),
     windDirection: cur.Wind?.Direction?.Degrees ?? 0,
@@ -379,6 +407,7 @@ const adaptAccuWeatherData = (currentConditionsRaw, hourlyRaw, dailyRaw, minuteC
       temperature: Math.round(h.Temperature?.Value ?? 0),
       isDay: h.IsDaylight,
       iconCode: h.WeatherIcon,
+      iconUrl: null,
       phrase: h.IconPhrase || "",
       precipChance: h.PrecipitationProbability ?? 0,
       rain, snow, ice, total,
@@ -409,6 +438,7 @@ const adaptAccuWeatherData = (currentConditionsRaw, hourlyRaw, dailyRaw, minuteC
       minTemp: Math.round(df.Temperature?.Minimum?.Value ?? 0),
       day: {
         iconCode: d.Icon,
+        iconUrl: null,
         temp: Math.round(df.Temperature?.Maximum?.Value ?? 0),
         phrase: d.LongPhrase || d.ShortPhrase || d.IconPhrase || "Ясно",
         pop: d.PrecipitationProbability ?? 0,
@@ -419,6 +449,7 @@ const adaptAccuWeatherData = (currentConditionsRaw, hourlyRaw, dailyRaw, minuteC
       },
       night: {
         iconCode: n.Icon,
+        iconUrl: null,
         temp: Math.round(df.Temperature?.Minimum?.Value ?? 0),
         phrase: n.LongPhrase || n.ShortPhrase || n.IconPhrase || "Ясно",
         pop: n.PrecipitationProbability ?? 0,
@@ -433,7 +464,170 @@ const adaptAccuWeatherData = (currentConditionsRaw, hourlyRaw, dailyRaw, minuteC
   return { minuteCastText, headlineText, current, stationInfo, pwsInfo, hourly, daily };
 };
 
-// Функция последовательного опроса PWS станций
+// Вспомогательная функция разбора осадков Google Weather API
+const parseGooglePrecip = (precipObj) => {
+  const pop = precipObj?.probability?.percent ?? 0;
+  const type = precipObj?.probability?.type || "PRECIPITATION_TYPE_UNSPECIFIED";
+  const qpf = precipObj?.qpf?.quantity ?? 0;
+
+  let rain = 0;
+  let snow = 0;
+  let ice = 0;
+  let total = 0;
+
+  if (qpf > 0) {
+    if (type === "SNOW" || type === "BLOWING_SNOW" || type === "HEAVY_SNOW" || type === "LIGHT_SNOW") {
+      // В Google qpf в мм водного эквивалента; для единообразия вывода в см переводим (или отображаем как снег)
+      snow = Number((qpf / 10).toFixed(1)) || qpf;
+    } else if (type === "FREEZING_RAIN" || type === "SLEET" || type === "HAIL" || type === "ICE_PELLETS") {
+      ice = qpf;
+    } else if (type === "RAIN" || type === "DRIZZLE" || type === "SHOWERS" || type === "THUNDERSTORM") {
+      rain = qpf;
+    } else {
+      total = qpf;
+    }
+  }
+
+  return { pop, rain, snow, ice, total };
+};
+
+// Построение URL иконки Google Weather API
+const buildGoogleIconUrl = (weatherCondition, isDay = true) => {
+  const baseUri = weatherCondition?.iconBaseUri;
+  if (!baseUri) return null;
+  return isDay ? `${baseUri}.png` : `${baseUri}_dark.png`;
+};
+
+// Адаптер: Google Weather API
+const adaptGoogleWeatherData = (currentRaw, hourlyRaw, dailyRaw) => {
+  const cur = currentRaw || {};
+  const isDay = cur.isDaytime ?? true;
+  const pressureHpa = cur.airPressure?.meanSeaLevelMillibars
+    ? Math.round(cur.airPressure.meanSeaLevelMillibars)
+    : 1013;
+
+  const uv = cur.uvIndex ?? 0;
+  let uvDesc = "Низкий";
+  if (uv >= 8) uvDesc = "Очень высокий";
+  else if (uv >= 6) uvDesc = "Высокий";
+  else if (uv >= 3) uvDesc = "Умеренный";
+
+  const windDeg = cur.wind?.direction?.degrees ?? 0;
+
+  const current = {
+    temperature: Math.round(cur.temperature?.degrees ?? 0),
+    temperatureFeelsLike: Math.round(cur.feelsLikeTemperature?.degrees ?? cur.temperature?.degrees ?? 0),
+    feelsLikePhrase: null,
+    wxPhraseLong: cur.weatherCondition?.description?.text || "Ясно",
+    iconCode: null,
+    iconUrl: buildGoogleIconUrl(cur.weatherCondition, isDay),
+    isDay,
+    windSpeed: Math.round(cur.wind?.speed?.value ?? 0),
+    windDirection: windDeg,
+    windDirectionCardinal: degreesToCardinalRu(windDeg),
+    relativeHumidity: cur.relativeHumidity ?? 0,
+    pressureMm: Math.round(pressureHpa * 0.750062),
+    pressureHpa,
+    uvIndex: uv,
+    uvDescription: uvDesc,
+    visibility: Math.round(cur.visibility?.distance ?? 10)
+  };
+
+  const hoursList = hourlyRaw?.forecastHours || [];
+  const hourly = hoursList.slice(0, 24).map(h => {
+    const hIsDay = h.isDaytime ?? true;
+    const hWindDeg = h.wind?.direction?.degrees ?? 0;
+    const { pop, rain, snow, ice, total } = parseGooglePrecip(h.precipitation);
+
+    let timeStr = h.interval?.startTime || "";
+    if (!timeStr && h.displayDateTime) {
+      const dt = h.displayDateTime;
+      timeStr = `${dt.year}-${String(dt.month).padStart(2, '0')}-${String(dt.day).padStart(2, '0')}T${String(dt.hours ?? 0).padStart(2, '0')}:00:00`;
+    }
+
+    return {
+      timeStr,
+      temperature: Math.round(h.temperature?.degrees ?? 0),
+      isDay: hIsDay,
+      iconCode: null,
+      iconUrl: buildGoogleIconUrl(h.weatherCondition, hIsDay),
+      phrase: h.weatherCondition?.description?.text || "",
+      precipChance: pop,
+      rain, snow, ice, total,
+      windSpeed: Math.round(h.wind?.speed?.value ?? 0),
+      windDirection: hWindDeg,
+      windDirectionCardinal: degreesToCardinalRu(hWindDeg)
+    };
+  });
+
+  const daysList = dailyRaw?.forecastDays || [];
+  const daily = daysList.slice(0, 15).map(df => {
+    const d = df.daytimeForecast || {};
+    const n = df.nighttimeForecast || {};
+
+    let timeStr = df.interval?.startTime || "";
+    if (df.displayDate) {
+      timeStr = `${df.displayDate.year}-${String(df.displayDate.month).padStart(2, '0')}-${String(df.displayDate.day).padStart(2, '0')}T07:00:00`;
+    }
+
+    const maxTemp = Math.round(df.maxTemperature?.degrees ?? 0);
+    const minTemp = Math.round(df.minTemperature?.degrees ?? 0);
+
+    const dPrecip = parseGooglePrecip(d.precipitation);
+    const nPrecip = parseGooglePrecip(n.precipitation);
+
+    const dWindDeg = d.wind?.direction?.degrees ?? 0;
+    const nWindDeg = n.wind?.direction?.degrees ?? 0;
+
+    return {
+      timeStr,
+      dayName: getApiWeekdayString(timeStr),
+      maxTemp,
+      minTemp,
+      day: {
+        iconCode: null,
+        iconUrl: buildGoogleIconUrl(d.weatherCondition, true),
+        temp: maxTemp,
+        phrase: d.weatherCondition?.description?.text || "Ясно",
+        pop: dPrecip.pop,
+        rain: dPrecip.rain,
+        snow: dPrecip.snow,
+        ice: dPrecip.ice,
+        total: dPrecip.total,
+        windSpeed: d.wind?.speed?.value !== undefined ? Math.round(d.wind.speed.value) : null,
+        windDir: dWindDeg,
+        windCard: degreesToCardinalRu(dWindDeg)
+      },
+      night: {
+        iconCode: null,
+        iconUrl: buildGoogleIconUrl(n.weatherCondition, false),
+        temp: minTemp,
+        phrase: n.weatherCondition?.description?.text || "Ясно",
+        pop: nPrecip.pop,
+        rain: nPrecip.rain,
+        snow: nPrecip.snow,
+        ice: nPrecip.ice,
+        total: nPrecip.total,
+        windSpeed: n.wind?.speed?.value !== undefined ? Math.round(n.wind.speed.value) : null,
+        windDir: nWindDeg,
+        windCard: degreesToCardinalRu(nWindDeg)
+      }
+    };
+  });
+
+  return {
+    alertText: null,
+    minuteCastText: null,
+    headlineText: null,
+    current,
+    stationInfo: null,
+    pwsInfo: null,
+    hourly,
+    daily
+  };
+};
+
+// Функция последовательного опроса PWS станций (TWC)
 const fetchNearestPwsObservations = async (lat, lon, apiKey) => {
   try {
     const nearUrl = `https://api.weather.com/v3/location/near?geocode=${lat},${lon}&product=pws&format=json&apiKey=${apiKey}`;
@@ -492,15 +686,21 @@ export default function App() {
     return saved || 'twc';
   });
 
+  // Режим отображения дневного прогноза: 'chart' (график) или 'list' (подробный список)
+  const [dailyViewMode, setDailyViewMode] = useState(() => localStorage.getItem('daily_view_mode') || 'chart');
+
   const envTwcKey = import.meta.env?.VITE_TWC_API_KEY || '';
   const envAccuKey = import.meta.env?.VITE_ACCU_API_KEY || '';
+  const envGoogleKey = import.meta.env?.VITE_GOOGLE_WEATHER_API_KEY || '';
 
   const [twcKey, setTwcKey] = useState(() => envTwcKey || localStorage.getItem('twc_api_key') || '');
   const [accuKey, setAccuKey] = useState(() => envAccuKey || localStorage.getItem('accu_api_key') || '');
+  const [googleKey, setGoogleKey] = useState(() => envGoogleKey || localStorage.getItem('google_weather_api_key') || '');
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [tempTwcKey, setTempTwcKey] = useState(twcKey);
   const [tempAccuKey, setTempAccuKey] = useState(accuKey);
+  const [tempGoogleKey, setTempGoogleKey] = useState(googleKey);
 
   const [cityQuery, setCityQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -536,6 +736,7 @@ export default function App() {
   const [isMock, setIsMock] = useState(false);
 
   const hourlyScrollRef = useRef(null);
+  const dailyChartScrollRef = useRef(null);
 
   // Определение локации при первом старте
   useEffect(() => {
@@ -565,6 +766,11 @@ export default function App() {
   const handleSwitchProvider = (newProvider) => {
     setProvider(newProvider);
     localStorage.setItem('weather_provider', newProvider);
+  };
+
+  const handleToggleDailyView = (mode) => {
+    setDailyViewMode(mode);
+    localStorage.setItem('daily_view_mode', mode);
   };
 
   const handleSetCurrentAsDefault = () => {
@@ -613,11 +819,19 @@ export default function App() {
     }
   };
 
+  const scrollDailyChart = (direction) => {
+    if (dailyChartScrollRef.current) {
+      dailyChartScrollRef.current.scrollBy({ left: direction === 'left' ? -260 : 260, behavior: 'smooth' });
+    }
+  };
+
   const handleSaveKeys = () => {
     localStorage.setItem('twc_api_key', tempTwcKey.trim());
     localStorage.setItem('accu_api_key', tempAccuKey.trim());
+    localStorage.setItem('google_weather_api_key', tempGoogleKey.trim());
     setTwcKey(tempTwcKey.trim());
     setAccuKey(tempAccuKey.trim());
+    setGoogleKey(tempGoogleKey.trim());
     setIsSettingsOpen(false);
   };
 
@@ -674,40 +888,42 @@ export default function App() {
             if (!isCancelled) {
               setNormalizedData(adaptTwcData({
                 "v3-wx-observations-current": {
-                  temperature: 13, temperatureFeelsLike: 12, wxPhraseLong: "Значительная облачность", iconCode: 28, relativeHumidity: 81, windSpeed: 18, windDirection: 120, windDirectionCardinal: "ВЮВ", pressureAltimeter: 1025.4, uvIndex: 1, uvDescription: "Низкий", visibility: 16.09, dayOrNight: "D"
+                  temperature: -2, temperatureFeelsLike: -6, wxPhraseLong: "Облачно с прояснениями", iconCode: 28, relativeHumidity: 81, windSpeed: 18, windDirection: 120, windDirectionCardinal: "ВЮВ", pressureAltimeter: 1025.4, uvIndex: 1, uvDescription: "Низкий", visibility: 16.09, dayOrNight: "D"
                 },
-                "v2obs": { observation: { obs_name: coords.name, temp: 10, wx_phrase: "Облачно", valid_time_gmt: Math.floor(Date.now() / 1000) - 15 * 60 } },
-                "v3-insights": [{ insightPriority: 1, insightTextLong: ["Ожидаются небольшие дожди к вечеру"] }],
+                "v2obs": { observation: { obs_name: coords.name, temp: -2, wx_phrase: "Облачно", valid_time_gmt: Math.floor(Date.now() / 1000) - 15 * 60 } },
+                "v3-insights": [{ insightPriority: 1, insightTextLong: ["Ожидается небольшой снег"] }],
                 "v3-wx-forecast-hourly-1day": {
-                  validTimeLocal: Array.from({ length: 24 }, (_, i) => `2026-10-21T${String(14 + i).padStart(2, '0')}:00:00+0300`),
-                  temperature: Array(24).fill(12),
-                  iconCode: Array(24).fill(28),
+                  validTimeLocal: Array.from({ length: 24 }, (_, i) => `2026-12-13T${String((14 + i) % 24).padStart(2, '0')}:00:00+0300`),
+                  temperature: Array.from({ length: 24 }, (_, i) => -2 - (i % 4)),
+                  iconCode: Array(24).fill(14),
                   wxPhraseLong: [
-                    "Преимущественно облачно", "Небольшой кратковременный дождь", "Облачно с прояснениями",
-                    "Местами сильный ливень и гроза", "Переменная облачность", "Ясно"
+                    "Небольшой снег", "Облачно", "Облачно с прояснениями",
+                    "Снег", "Переменная облачность", "Ясно"
                   ].concat(Array(18).fill("Облачно")),
-                  qpfRain: [0, 1.2, 0, 3.4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                  qpfSnow: [0, 0, 0, 0.8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                  qpfIce: [0, 0, 0, 0.4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+                  precipChance: [63, 65, 20, 40, 10, 5].concat(Array(18).fill(15)),
+                  qpfRain: Array(24).fill(0),
+                  qpfSnow: [0.5, 0.8, 0, 1.2, 0, 0].concat(Array(18).fill(0)),
+                  qpfIce: Array(24).fill(0)
                 },
                 "v3-wx-forecast-daily-15day": {
-                  validTimeLocal: Array.from({ length: 15 }, (_, i) => `2026-10-${21 + i}T07:00:00+0300`),
-                  dayOfWeek: ["Ср", "Чт", "Пт", "Сб", "Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс", "Пн", "Вт", "Ср"],
-                  calendarDayTemperatureMax: [14, 14, 13, 12, 14, 12, 12, 12, 12, 11, 10, 10, 9, 8, 7],
-                  calendarDayTemperatureMin: [8, 10, 7, 5, 8, 7, 5, 5, 6, 5, 4, 3, 3, 2, 2],
-                  temperatureMax: [14, 14, 11, 12, 14, 12, 12, 12, 12, 11, 10, 10, 9, 8, 7],
-                  temperatureMin: [10, 10, 5, 8, 9, 5, 5, 6, 5, 4, 3, 3, 2, 2, 1],
+                  validTimeLocal: Array.from({ length: 15 }, (_, i) => `2026-12-${String(13 + i).padStart(2, '0')}T07:00:00+0300`),
+                  dayOfWeek: ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
+                  calendarDayTemperatureMax: [-2, -3, -5, 1, 1, 2, 0, -1, -3, -2, 0, 1, 2, 1, 0],
+                  calendarDayTemperatureMin: [-4, -6, -5, -1, -2, -1, -4, -5, -7, -6, -3, -2, -1, -2, -3],
+                  temperatureMax: [-2, -3, -5, 1, 1, 2, 0, -1, -3, -2, 0, 1, 2, 1, 0],
+                  temperatureMin: [-4, -6, -5, -1, -2, -1, -4, -5, -7, -6, -3, -2, -1, -2, -3],
                   daypart: [{
-                    iconCode: Array(30).fill(28),
-                    wxPhraseLong: Array(30).fill("Облачно"),
-                    qpfRain: [0, 0, 1.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    qpfSnow: [0, 0, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    qpfIce: Array(30).fill(0)
+                    iconCode: [14, 14, 14, 14, 16, 18, 26, 26, 26, 26, 30, 34, 28, 33, 14, 14, 16, 16, 26, 28, 30, 33, 32, 33, 28, 28, 14, 14, 26, 28],
+                    wxPhraseLong: Array(30).fill("Облачно, временами снег"),
+                    precipChance: [63, 88, 65, 70, 66, 80, 25, 16, 5, 19, 10, 15, 20, 30, 45, 50, 60, 55, 20, 15, 10, 10, 5, 10, 25, 30, 40, 35, 15, 20],
+                    qpfRain: [0, 0, 0, 0, 0, 0.8].concat(Array(24).fill(0)),
+                    qpfSnow: [0.5, 1.2, 0.4, 1.0, 1.5, 0.4].concat(Array(24).fill(0)),
+                    qpfIce: [0, 0, 0, 0, 0.2, 0].concat(Array(24).fill(0))
                   }]
                 }
               }, {
                 stationId: "ILOCAL12",
-                temp: "12.4°",
+                temp: "-2.1°",
                 updated: "10 мин назад",
                 distance: "1 км"
               }));
@@ -749,11 +965,11 @@ export default function App() {
             if (!isCancelled) {
               setNormalizedData(adaptAccuWeatherData(
                 [{
-                  Temperature: { Metric: { Value: 12 } },
+                  Temperature: { Metric: { Value: -2 } },
                   RealFeelTemperature: { 
-                    Metric: { Value: 11, Phrase: "Прохладно" } 
+                    Metric: { Value: -6, Phrase: "Холодно" } 
                   },
-                  WeatherText: "Значительная облачность",
+                  WeatherText: "Облачно с прояснениями",
                   WeatherIcon: 7,
                   IsDayTime: true,
                   Wind: { Speed: { Metric: { Value: 15 } }, Direction: { Degrees: 140, Localized: "ЮВ" } },
@@ -764,35 +980,40 @@ export default function App() {
                   Visibility: { Metric: { Value: 10 } }
                 }],
                 Array.from({ length: 24 }, (_, i) => ({
-                  DateTime: `2026-10-21T${String(14 + i).padStart(2, '0')}:00:00+03:00`,
+                  DateTime: `2026-12-13T${String((14 + i) % 24).padStart(2, '0')}:00:00+03:00`,
                   WeatherIcon: 7,
-                  IconPhrase: i % 2 === 0 ? "Небольшой кратковременный дождь" : "Облачно",
-                  Temperature: { Value: 12 },
-                  Rain: { Value: i % 4 === 0 ? 1.4 : 0 },
+                  IconPhrase: i % 2 === 0 ? "Небольшой снег" : "Облачно",
+                  Temperature: { Value: -2 - (i % 3) },
+                  PrecipitationProbability: i % 2 === 0 ? 60 : 20,
+                  Rain: { Value: 0 },
                   Snow: { Value: i === 2 ? 1.1 : 0 },
                   Wind: { Speed: { Value: 15 }, Direction: { Degrees: 140, Localized: "ЮВ" } }
                 })),
                 {
-                  Headline: { Text: "Ожидаются дожди в конце недели (AccuWeather)" },
+                  Headline: { Text: "Ожидается небольшой снег в начале недели (AccuWeather)" },
                   DailyForecasts: Array.from({ length: 15 }, (_, i) => ({
-                    Date: `2026-10-${21 + i}T07:00:00+03:00`,
-                    Temperature: { Maximum: { Value: 14 - Math.floor(i / 2) }, Minimum: { Value: 8 - Math.floor(i / 2) } },
+                    Date: `2026-12-${String(13 + i).padStart(2, '0')}T07:00:00+03:00`,
+                    Temperature: { Maximum: { Value: -2 + (i % 4) - 2 }, Minimum: { Value: -6 + (i % 4) } },
                     Day: { 
-                      Icon: 7, 
-                      LongPhrase: "Преимущественно облачно с кратковременными прояснениями",
-                      Rain: { Value: i === 1 ? 2.1 : 0 },
-                      Snow: { Value: i === 3 ? 0.9 : 0 }
+                      Icon: i < 3 ? 19 : 7, 
+                      LongPhrase: "Преимущественно облачно",
+                      PrecipitationProbability: i < 3 ? 65 : 15,
+                      Rain: { Value: 0 },
+                      Snow: { Value: i < 3 ? 0.9 : 0 }
                     },
                     Night: { 
-                      Icon: 35, 
-                      LongPhrase: "Ясно и прохладно в течение всей ночи" 
+                      Icon: i < 3 ? 22 : 35, 
+                      LongPhrase: "Облачно и морозно",
+                      PrecipitationProbability: i < 3 ? 80 : 18,
+                      Rain: { Value: 0 },
+                      Snow: { Value: i < 3 ? 1.2 : 0 }
                     }
                   }))
                 },
                 {
                   Summary: {
                     Type: 1,
-                    Phrase: "Дождь начнется через 25 мин."
+                    Phrase: "Снег начнется через 25 мин."
                   }
                 }
               ));
@@ -846,13 +1067,117 @@ export default function App() {
           if (!isCancelled) setLoading(false);
         }
       }
+
+      // 3. Google Weather API
+      else if (provider === 'google') {
+        if (!googleKey) {
+          setTimeout(() => {
+            if (!isCancelled) {
+              setNormalizedData(adaptGoogleWeatherData(
+                {
+                  isDaytime: true,
+                  temperature: { degrees: -1 },
+                  feelsLikeTemperature: { degrees: -5 },
+                  weatherCondition: {
+                    description: { text: "Облачно" },
+                    iconBaseUri: "https://maps.gstatic.com/weather/v1/cloudy"
+                  },
+                  wind: { speed: { value: 14 }, direction: { degrees: 150 } },
+                  relativeHumidity: 79,
+                  airPressure: { meanSeaLevelMillibars: 1020 },
+                  uvIndex: 1,
+                  visibility: { distance: 10 }
+                },
+                {
+                  forecastHours: Array.from({ length: 24 }, (_, i) => ({
+                    displayDateTime: { year: 2026, month: 12, day: 13, hours: (14 + i) % 24 },
+                    isDaytime: ((14 + i) % 24) >= 8 && ((14 + i) % 24) <= 17,
+                    temperature: { degrees: -1 - (i % 3) },
+                    weatherCondition: {
+                      description: { text: i % 3 === 0 ? "Небольшой снег" : "Облачно" },
+                      iconBaseUri: i % 3 === 0 ? "https://maps.gstatic.com/weather/v1/snow" : "https://maps.gstatic.com/weather/v1/cloudy"
+                    },
+                    precipitation: {
+                      probability: { percent: i % 3 === 0 ? 55 : 15, type: "SNOW" },
+                      qpf: { quantity: i % 3 === 0 ? 3 : 0 }
+                    },
+                    wind: { speed: { value: 14 }, direction: { degrees: 150 } }
+                  }))
+                },
+                {
+                  forecastDays: Array.from({ length: 10 }, (_, i) => ({
+                    displayDate: { year: 2026, month: 12, day: 13 + i },
+                    maxTemperature: { degrees: -1 + (i % 4) - 1 },
+                    minTemperature: { degrees: -5 + (i % 4) - 1 },
+                    daytimeForecast: {
+                      weatherCondition: {
+                        description: { text: i < 3 ? "Снег" : "Облачно с прояснениями" },
+                        iconBaseUri: i < 3 ? "https://maps.gstatic.com/weather/v1/snow" : "https://maps.gstatic.com/weather/v1/mostly_cloudy"
+                      },
+                      precipitation: {
+                        probability: { percent: i < 3 ? 60 : 15, type: "SNOW" },
+                        qpf: { quantity: i < 3 ? 4 : 0 }
+                      },
+                      wind: { speed: { value: 16 }, direction: { degrees: 155 } }
+                    },
+                    nighttimeForecast: {
+                      weatherCondition: {
+                        description: { text: i < 3 ? "Небольшой снег" : "Переменная облачность" },
+                        iconBaseUri: i < 3 ? "https://maps.gstatic.com/weather/v1/snow" : "https://maps.gstatic.com/weather/v1/partly_cloudy"
+                      },
+                      precipitation: {
+                        probability: { percent: i < 3 ? 75 : 20, type: "SNOW" },
+                        qpf: { quantity: i < 3 ? 6 : 0 }
+                      },
+                      wind: { speed: { value: 12 }, direction: { degrees: 140 } }
+                    }
+                  }))
+                }
+              ));
+              setIsMock(true);
+              setLoading(false);
+            }
+          }, 150);
+          return;
+        }
+
+        try {
+          const baseParams = `key=${encodeURIComponent(googleKey)}&location.latitude=${coords.lat}&location.longitude=${coords.lon}&unitsSystem=METRIC&languageCode=ru`;
+
+          const [currentRes, hourlyRes, dailyRes] = await Promise.all([
+            fetch(`https://weather.googleapis.com/v1/currentConditions:lookup?${baseParams}`),
+            fetch(`https://weather.googleapis.com/v1/forecast/hours:lookup?${baseParams}&hours=24`),
+            fetch(`https://weather.googleapis.com/v1/forecast/days:lookup?${baseParams}&days=10`)
+          ]);
+
+          if (!currentRes.ok) throw new Error(`Текущие условия Google Weather: ${currentRes.status}`);
+          if (!hourlyRes.ok) throw new Error(`Почасовой прогноз Google Weather: ${hourlyRes.status}`);
+          if (!dailyRes.ok) throw new Error(`Суточный прогноз Google Weather: ${dailyRes.status}`);
+
+          const currentJson = await currentRes.json();
+          const hourlyJson = await hourlyRes.json();
+          const dailyJson = await dailyRes.json();
+
+          if (!isCancelled) {
+            setNormalizedData(adaptGoogleWeatherData(currentJson, hourlyJson, dailyJson));
+            setIsMock(false);
+          }
+        } catch (err) {
+          if (!isCancelled) {
+            setErrorMsg(`Ошибка Google Weather: ${err.message}. Включен демо-режим.`);
+            setIsMock(true);
+          }
+        } finally {
+          if (!isCancelled) setLoading(false);
+        }
+      }
     };
 
     fetchData();
     return () => { isCancelled = true; };
-  }, [coords, provider, twcKey, accuKey]);
+  }, [coords, provider, twcKey, accuKey, googleKey]);
 
-  // Вычисление глобального минимума и максимума температур за весь период прогноза (Apple Weather style)
+  // Вычисление глобального минимума и максимума температур за весь период прогноза
   const forecastExtremes = useMemo(() => {
     if (!normalizedData?.daily || normalizedData.daily.length === 0) {
       return { overallMin: 0, overallMax: 25 };
@@ -873,7 +1198,15 @@ export default function App() {
 
   const hasAlerts = provider === 'twc' 
     ? Boolean(alertText) 
-    : Boolean(minuteCastText || headlineText);
+    : provider === 'accuweather'
+      ? Boolean(minuteCastText || headlineText)
+      : false;
+
+  const providerBadgeName = provider === 'twc'
+    ? 'Weather.com'
+    : provider === 'accuweather'
+      ? 'AccuWeather'
+      : 'Google Weather';
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white font-sans antialiased pb-10 selection:bg-cyan-500 selection:text-white">
@@ -891,9 +1224,9 @@ export default function App() {
               <div className="text-[10px] text-slate-400 font-medium hidden sm:block">Погода</div>
               <div className="text-xs sm:text-base font-semibold truncate flex items-center gap-0.5">
                 <MapPin size={11} className="text-cyan-400 shrink-0" />
-                <span className="truncate max-w-[85px] sm:max-w-[160px]">{coords.name}</span>
+                <span className="truncate max-w-[75px] sm:max-w-[160px]">{coords.name}</span>
                 {isCurrentDefault && (
-                  <span className="text-[9px] bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 px-1 py-0.2 rounded-full shrink-0 hidden xs:inline-block">
+                  <span className="text-[9px] bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 px-1 py-0.2 rounded-full shrink-0 hidden sm:inline-block">
                     Дефолт
                   </span>
                 )}
@@ -901,7 +1234,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Переключатель поставщиков */}
+          {/* Переключатель поставщиков: TWC / Accu / Google */}
           <div className="inline-flex rounded-lg bg-white/10 p-0.5 border border-white/15 shrink-0">
             <button
               onClick={() => handleSwitchProvider('twc')}
@@ -923,6 +1256,16 @@ export default function App() {
             >
               Accu
             </button>
+            <button
+              onClick={() => handleSwitchProvider('google')}
+              className={`px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-md text-[10px] sm:text-xs font-semibold transition-all ${
+                provider === 'google'
+                  ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Google
+            </button>
           </div>
 
           {/* Правый блок: Поиск, Гео, Шестеренка */}
@@ -933,7 +1276,7 @@ export default function App() {
                 placeholder="Город..."
                 value={cityQuery}
                 onChange={(e) => setCityQuery(e.target.value)}
-                className="w-16 xs:w-20 sm:w-44 focus:w-28 sm:focus:w-44 pl-5 pr-4 py-1 text-xs rounded-lg bg-white/10 border border-white/15 focus:border-cyan-400 focus:outline-none transition-all text-white placeholder:text-slate-400"
+                className="w-16 xs:w-20 sm:w-40 focus:w-28 sm:focus:w-44 pl-5 pr-4 py-1 text-xs rounded-lg bg-white/10 border border-white/15 focus:border-cyan-400 focus:outline-none transition-all text-white placeholder:text-slate-400"
               />
               <Search size={11} className="absolute left-1.5 text-slate-400 pointer-events-none" />
               {cityQuery && (
@@ -1030,7 +1373,7 @@ export default function App() {
           <div className="mb-2 px-3 py-1.5 rounded-xl bg-cyan-950/40 border border-cyan-400/30 text-cyan-200 text-xs flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5">
               <AlertCircle size={13} className="shrink-0 text-cyan-300" />
-              <span><strong>Демо-режим ({provider === 'twc' ? 'Weather.com' : 'AccuWeather'}):</strong> добавьте ключ в настройках или в файл <code>.env</code>.</span>
+              <span><strong>Демо-режим ({providerBadgeName}):</strong> добавьте ключ в настройках или в файл <code>.env</code>.</span>
             </span>
             <button
               onClick={() => setIsSettingsOpen(true)}
@@ -1053,7 +1396,7 @@ export default function App() {
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-400">
             <RefreshCw size={32} className="animate-spin text-cyan-400 mb-2.5" />
-            <div className="text-sm">Загрузка данных ({provider === 'twc' ? 'Weather.com' : 'AccuWeather'})...</div>
+            <div className="text-sm">Загрузка данных ({providerBadgeName})...</div>
           </div>
         ) : normalizedData ? (
           <>
@@ -1066,7 +1409,7 @@ export default function App() {
                     
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/30 text-cyan-300 text-xs font-medium leading-tight">
                       <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                      {provider === 'twc' ? 'Weather.com' : 'AccuWeather'}
+                      {providerBadgeName}
                     </span>
 
                     <button
@@ -1094,6 +1437,7 @@ export default function App() {
                   <div className="p-2 sm:p-2.5 rounded-xl bg-white/10 border border-white/15 backdrop-blur-md">
                     <WeatherIcon
                       iconCode={current?.iconCode}
+                      iconUrl={current?.iconUrl}
                       isDay={current?.isDay}
                       provider={provider}
                       size={44}
@@ -1229,7 +1573,6 @@ export default function App() {
               {/* Блок станций ТОЛЬКО ДЛЯ THE WEATHER COMPANY */}
               {provider === 'twc' && (stationInfo || pwsInfo) && (
                 <div className="mt-2.5 pt-2 border-t border-white/10 flex flex-col gap-1 text-xs text-slate-300 leading-tight">
-                  {/* Основная станция из v2obs (выводится всегда) */}
                   {stationInfo && (
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span className="flex items-center gap-1 text-cyan-300 font-medium">
@@ -1242,7 +1585,6 @@ export default function App() {
                     </div>
                   )}
 
-                  {/* Ближайшая PWS станция (выводится ниже) */}
                   {pwsInfo && (
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-300">
                       <span className="text-cyan-300 font-medium">PWS:</span>
@@ -1283,7 +1625,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Горизонтальный скролл */}
               <div
                 ref={hourlyScrollRef}
                 className="flex gap-2 overflow-x-auto pb-1.5 pt-0.5 no-scrollbar scroll-smooth"
@@ -1305,6 +1646,7 @@ export default function App() {
                       <div className="my-1">
                         <WeatherIcon
                           iconCode={h.iconCode}
+                          iconUrl={h.iconUrl}
                           isDay={h.isDay}
                           provider={provider}
                           size={24}
@@ -1315,7 +1657,6 @@ export default function App() {
                         {h.temperature}°
                       </span>
 
-                      {/* Защита от переполнения текста */}
                       <div className="w-full h-8 flex items-center justify-center my-0.5 overflow-hidden">
                         <span 
                           className="text-[11px] text-slate-300 text-center line-clamp-2 leading-tight break-words px-0.5"
@@ -1325,14 +1666,12 @@ export default function App() {
                         </span>
                       </div>
 
-                      {/* Ветер */}
                       <div className="w-full mt-1 pt-1 border-t border-white/10 flex items-center justify-center gap-1 text-xs text-cyan-200 font-medium">
                         <WindArrow deg={h.windDirection} size={10} className="text-cyan-400" />
                         <span>{h.windDirectionCardinal}</span>
                         <span className="text-slate-300 font-normal">{h.windSpeed}</span>
                       </div>
 
-                      {/* Осадки (вертикально друг под другом) */}
                       <div className="w-full mt-1 flex flex-col items-center justify-center text-xs leading-tight text-center">
                         {h.precipChance > 0 ? (
                           <span className={`flex items-center gap-0.5 ${h.precipChance >= 40 ? 'text-blue-300 font-semibold' : 'text-slate-300'}`}>
@@ -1355,180 +1694,343 @@ export default function App() {
               </div>
             </section>
 
-            {/* 3. Прогноз по дням (день недели и дата парсятся строго из строк API) */}
+            {/* 3. Прогноз по дням: График + переключатель на Список */}
             <section className="rounded-2xl bg-white/5 border border-white/15 backdrop-blur-xl p-3 sm:p-4 shadow-lg">
-              <div className="flex items-center justify-between mb-2.5">
+              <div className="flex items-center justify-between mb-3 gap-2">
                 <div className="flex items-center gap-1.5">
                   <div className="p-1 rounded-lg bg-amber-500/20 text-amber-300">
                     <Sun size={15} />
                   </div>
-                  <h2 className="text-sm sm:text-base font-bold text-white">Прогноз на 15 дней</h2>
+                  <h2 className="text-sm sm:text-base font-bold text-white">
+                    Прогноз на {daily?.length || 15} дней
+                  </h2>
                 </div>
-                <span className="text-xs text-slate-400">День / Ночь</span>
+
+                {/* Переключатель вида + стрелки прокрутки для графика */}
+                <div className="flex items-center gap-1.5">
+                  {dailyViewMode === 'chart' && (
+                    <div className="hidden sm:flex items-center gap-1 mr-1">
+                      <button
+                        onClick={() => scrollDailyChart('left')}
+                        className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 transition-all"
+                        title="Влево"
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <button
+                        onClick={() => scrollDailyChart('right')}
+                        className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 transition-all"
+                        title="Вправо"
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="inline-flex rounded-lg bg-white/10 p-0.5 border border-white/15 text-[11px] sm:text-xs">
+                    <button
+                      onClick={() => handleToggleDailyView('chart')}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 sm:py-1 rounded-md font-semibold transition-all ${
+                        dailyViewMode === 'chart'
+                          ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      <BarChart2 size={12} />
+                      <span>График</span>
+                    </button>
+                    <button
+                      onClick={() => handleToggleDailyView('list')}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 sm:py-1 rounded-md font-semibold transition-all ${
+                        dailyViewMode === 'list'
+                          ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      <List size={12} />
+                      <span>Список</span>
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              <div className="space-y-2">
-                {daily?.map((dItem, dayIdx) => {
-                  const dayName = dayIdx === 0 ? "Сегодня" : dItem.dayName;
-                  const formattedDate = formatApiDateString(dItem.timeStr);
+              {dailyViewMode === 'chart' ? (
+                /* ВИД 1: ВЕРТИКАЛЬНЫЙ ГРАФИК ПО ДНЯМ С КОЛИЧЕСТВОМ ОСАДКОВ */
+                <div
+                  ref={dailyChartScrollRef}
+                  className="flex overflow-x-auto pb-2 pt-1 scroll-smooth divide-x divide-white/10"
+                >
+                  {daily?.map((dItem, dayIdx) => {
+                    const dayNum = getApiDayNumber(dItem.timeStr);
+                    const isToday = dayIdx === 0;
+                    const shortDay = dItem.dayName.slice(0, 2);
 
-                  const dayPrecipBg = getPrecipitationStyle(dItem.day.rain, dItem.day.snow, dItem.day.ice, dItem.day.total);
-                  const nightPrecipBg = getPrecipitationStyle(dItem.night.rain, dItem.night.snow, dItem.night.ice, dItem.night.total);
+                    const totalSpan = forecastExtremes.overallMax - forecastExtremes.overallMin;
+                    const bottomPercent = Math.max(0, Math.min(100, ((dItem.minTemp - forecastExtremes.overallMin) / totalSpan) * 100));
+                    const topPercent = Math.max(0, Math.min(100, ((dItem.maxTemp - forecastExtremes.overallMin) / totalSpan) * 100));
+                    const heightPercent = Math.max(6, topPercent - bottomPercent);
 
-                  const totalSpan = forecastExtremes.overallMax - forecastExtremes.overallMin;
-                  const leftPercent = Math.max(0, Math.min(100, ((dItem.minTemp - forecastExtremes.overallMin) / totalSpan) * 100));
-                  const rightPercent = Math.max(0, Math.min(100, ((dItem.maxTemp - forecastExtremes.overallMin) / totalSpan) * 100));
-                  const widthPercent = Math.max(5, rightPercent - leftPercent);
-                  
-                  const minColor = getTempColor(dItem.minTemp);
-                  const maxColor = getTempColor(dItem.maxTemp);
+                    const minColor = getTempColor(dItem.minTemp);
+                    const maxColor = getTempColor(dItem.maxTemp);
 
-                  return (
-                    <div
-                      key={dayIdx}
-                      className="p-2 sm:p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-all flex flex-col gap-1.5 sm:gap-2"
-                    >
-                      {/* Шапка дня с распределенным баром */}
-                      <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-1.5">
-                        <div className="flex items-center gap-1.5 sm:gap-2">
-                          <span className={`text-xs sm:text-base font-bold min-w-14 sm:min-w-16 ${dayIdx === 0 ? 'text-cyan-400' : 'text-white'}`}>
-                            {dayName}
+                    return (
+                      <div
+                        key={dayIdx}
+                        className={`min-w-[4.75rem] w-[4.75rem] sm:min-w-[5.4rem] sm:w-[5.4rem] shrink-0 flex flex-col items-center justify-between px-1.5 py-2 transition-colors ${
+                          isToday ? 'bg-white/[0.06] rounded-xl' : 'hover:bg-white/[0.03]'
+                        }`}
+                      >
+                        {/* День недели и число в кружке */}
+                        <div className="flex flex-col items-center gap-1.5 mb-2">
+                          <span className="text-xs font-medium uppercase text-slate-300">
+                            {shortDay}
                           </span>
-                          <span className="text-[11px] sm:text-xs text-slate-300">
-                            {formattedDate}
+                          <span
+                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold ${
+                              isToday
+                                ? 'bg-white text-slate-900 shadow-sm'
+                                : 'text-white'
+                            }`}
+                          >
+                            {dayNum}
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-1 sm:gap-1.5 w-36 sm:w-60">
-                          <span className="text-xs sm:text-sm font-semibold text-slate-300 w-5 sm:w-6 text-right">
-                            {dItem.minTemp}°
-                          </span>
+                        {/* Дневная иконка, вероятность и количество осадков */}
+                        <div className="flex flex-col items-center justify-start min-h-[4.25rem] mb-2">
+                          <WeatherIcon
+                            iconCode={dItem.day.iconCode}
+                            iconUrl={dItem.day.iconUrl}
+                            isDay={true}
+                            provider={provider}
+                            size={26}
+                          />
+                          <div className="flex items-center gap-0.5 text-[11px] font-medium text-slate-200 mt-1">
+                            <Droplet size={9} className="text-cyan-300 fill-cyan-300/30 shrink-0" />
+                            <span>{dItem.day.pop ?? 0} %</span>
+                          </div>
+                          <PrecipDisplay
+                            rain={dItem.day.rain}
+                            snow={dItem.day.snow}
+                            ice={dItem.day.ice}
+                            total={dItem.day.total}
+                          />
+                        </div>
 
-                          <div className="relative flex-1 h-1.5 sm:h-2 bg-white/10 rounded-full overflow-hidden">
+                        {/* Вертикальный температурный диапазон (капсула с макс сверху и мин снизу) */}
+                        <div className="w-full h-36 sm:h-40 my-2 relative flex justify-center">
+                          <div
+                            className="absolute flex flex-col items-center transition-all duration-300"
+                            style={{
+                              bottom: `${bottomPercent}%`,
+                              height: `${heightPercent}%`
+                            }}
+                          >
+                            {/* Максимум над капсулой */}
+                            <span className="text-xs sm:text-sm font-bold text-white leading-none -mt-5 mb-1 whitespace-nowrap">
+                              {dItem.maxTemp}°
+                            </span>
+
+                            {/* Вертикальная капсула */}
                             <div
-                              className="absolute top-0 bottom-0 rounded-full transition-all duration-300 shadow-sm"
+                              className="w-3 sm:w-3.5 flex-1 min-h-[10px] rounded-full shadow-md border border-white/20"
                               style={{
-                                left: `${leftPercent}%`,
-                                width: `${widthPercent}%`,
-                                background: `linear-gradient(to right, ${minColor}, ${maxColor})`
+                                background: `linear-gradient(to top, ${minColor}, ${maxColor})`
                               }}
                             />
-                          </div>
 
-                          <span className="text-xs sm:text-sm font-bold text-white w-5 sm:w-6 text-left">
-                            {dItem.maxTemp}°
-                          </span>
+                            {/* Минимум под капсулой */}
+                            <span className="text-xs sm:text-sm font-semibold text-slate-300 leading-none mt-1 -mb-5 whitespace-nowrap">
+                              {dItem.minTemp}°
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Ночная иконка, вероятность и количество осадков */}
+                        <div className="flex flex-col items-center justify-start min-h-[4.25rem] mt-3 pt-2 border-t border-white/5 w-full">
+                          <WeatherIcon
+                            iconCode={dItem.night.iconCode}
+                            iconUrl={dItem.night.iconUrl}
+                            isDay={false}
+                            provider={provider}
+                            size={24}
+                          />
+                          <div className="flex items-center gap-0.5 text-[11px] font-medium text-slate-300 mt-1">
+                            <Droplet size={9} className="text-indigo-300 fill-indigo-300/30 shrink-0" />
+                            <span>{dItem.night.pop ?? 0} %</span>
+                          </div>
+                          <PrecipDisplay
+                            rain={dItem.night.rain}
+                            snow={dItem.night.snow}
+                            ice={dItem.night.ice}
+                            total={dItem.night.total}
+                          />
                         </div>
                       </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                /* ВИД 2: ПОДРОБНЫЙ СПИСОК ПО ДНЯМ */
+                <div className="space-y-2">
+                  {daily?.map((dItem, dayIdx) => {
+                    const dayName = dayIdx === 0 ? "Сегодня" : dItem.dayName;
+                    const formattedDate = formatApiDateString(dItem.timeStr);
 
-                      {/* Горизонтальный ряд: Блок День и Блок Ночь */}
-                      <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
-                        
-                        {/* ДЕНЬ */}
-                        <div className={`flex flex-col justify-between rounded-lg sm:rounded-xl p-1.5 sm:p-2.5 border transition-colors ${dayPrecipBg}`}>
-                          <div className="flex items-start gap-1.5 sm:gap-2.5 min-w-0">
-                            
-                            <div className="flex flex-col items-center justify-center shrink-0 w-8 sm:w-14 text-center">
-                              <div className="p-0.5 sm:p-1 rounded bg-amber-500/10">
-                                <WeatherIcon
-                                  iconCode={dItem.day.iconCode}
-                                  isDay={true}
-                                  provider={provider}
-                                  size={20}
-                                  className="w-5 h-5 sm:w-6 sm:h-6"
-                                />
-                              </div>
-                              <div className="mt-0.5 sm:mt-1 flex flex-col items-center text-[10px] sm:text-xs text-blue-200 font-medium leading-tight">
-                                {dItem.day.pop > 0 ? (
-                                  <span className="flex items-center gap-0.5">
-                                    <Droplets size={8} className="sm:w-2.5 sm:h-2.5" />
-                                    {dItem.day.pop}%
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] text-slate-400">0%</span>
-                                )}
-                                <PrecipDisplay
-                                  rain={dItem.day.rain}
-                                  snow={dItem.day.snow}
-                                  ice={dItem.day.ice}
-                                  total={dItem.day.total}
-                                />
-                              </div>
-                            </div>
+                    const dayPrecipBg = getPrecipitationStyle(dItem.day.rain, dItem.day.snow, dItem.day.ice, dItem.day.total);
+                    const nightPrecipBg = getPrecipitationStyle(dItem.night.rain, dItem.night.snow, dItem.night.ice, dItem.night.total);
 
-                            <div className="min-w-0 flex-1">
-                              <div className="text-[11px] sm:text-xs font-semibold text-amber-200 leading-tight">
-                                День: <span className="text-xs sm:text-sm font-bold text-amber-300">{dItem.day.temp}°</span>
-                              </div>
-                              <div className="text-[10px] sm:text-xs text-slate-200 whitespace-normal leading-snug mt-0.5 sm:mt-1">
-                                {dItem.day.phrase}
-                              </div>
-                            </div>
+                    const totalSpan = forecastExtremes.overallMax - forecastExtremes.overallMin;
+                    const leftPercent = Math.max(0, Math.min(100, ((dItem.minTemp - forecastExtremes.overallMin) / totalSpan) * 100));
+                    const rightPercent = Math.max(0, Math.min(100, ((dItem.maxTemp - forecastExtremes.overallMin) / totalSpan) * 100));
+                    const widthPercent = Math.max(5, rightPercent - leftPercent);
+                    
+                    const minColor = getTempColor(dItem.minTemp);
+                    const maxColor = getTempColor(dItem.maxTemp);
+
+                    return (
+                      <div
+                        key={dayIdx}
+                        className="p-2 sm:p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-all flex flex-col gap-1.5 sm:gap-2"
+                      >
+                        <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-1.5">
+                          <div className="flex items-center gap-1.5 sm:gap-2">
+                            <span className={`text-xs sm:text-base font-bold min-w-14 sm:min-w-16 ${dayIdx === 0 ? 'text-cyan-400' : 'text-white'}`}>
+                              {dayName}
+                            </span>
+                            <span className="text-[11px] sm:text-xs text-slate-300">
+                              {formattedDate}
+                            </span>
                           </div>
 
-                          {dItem.day.windSpeed !== null && (
-                            <div className="mt-1 sm:mt-1.5 pt-1 border-t border-white/10 text-[10px] sm:text-xs text-slate-300 flex items-center justify-end gap-1 whitespace-nowrap">
-                              <WindArrow deg={dItem.day.windDir} size={10} className="text-cyan-300" />
-                              <span>{dItem.day.windCard} {dItem.day.windSpeed} км/ч</span>
+                          <div className="flex items-center gap-1 sm:gap-1.5 w-36 sm:w-60">
+                            <span className="text-xs sm:text-sm font-semibold text-slate-300 w-5 sm:w-6 text-right">
+                              {dItem.minTemp}°
+                            </span>
+
+                            <div className="relative flex-1 h-1.5 sm:h-2 bg-white/10 rounded-full overflow-hidden">
+                              <div
+                                className="absolute top-0 bottom-0 rounded-full transition-all duration-300 shadow-sm"
+                                style={{
+                                  left: `${leftPercent}%`,
+                                  width: `${widthPercent}%`,
+                                  background: `linear-gradient(to right, ${minColor}, ${maxColor})`
+                                }}
+                              />
                             </div>
-                          )}
+
+                            <span className="text-xs sm:text-sm font-bold text-white w-5 sm:w-6 text-left">
+                              {dItem.maxTemp}°
+                            </span>
+                          </div>
                         </div>
 
-                        {/* НОЧЬ */}
-                        <div className={`flex flex-col justify-between rounded-lg sm:rounded-xl p-1.5 sm:p-2.5 border transition-colors ${nightPrecipBg}`}>
-                          <div className="flex items-start gap-1.5 sm:gap-2.5 min-w-0">
-                            
-                            <div className="flex flex-col items-center justify-center shrink-0 w-8 sm:w-14 text-center">
-                              <div className="p-0.5 sm:p-1 rounded bg-indigo-500/10">
-                                <WeatherIcon
-                                  iconCode={dItem.night.iconCode}
-                                  isDay={false}
-                                  provider={provider}
-                                  size={20}
-                                  className="w-5 h-5 sm:w-6 sm:h-6"
-                                />
+                        <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+                          {/* ДЕНЬ */}
+                          <div className={`flex flex-col justify-between rounded-lg sm:rounded-xl p-1.5 sm:p-2.5 border transition-colors ${dayPrecipBg}`}>
+                            <div className="flex items-start gap-1.5 sm:gap-2.5 min-w-0">
+                              <div className="flex flex-col items-center justify-center shrink-0 w-8 sm:w-14 text-center">
+                                <div className="p-0.5 sm:p-1 rounded bg-amber-500/10">
+                                  <WeatherIcon
+                                    iconCode={dItem.day.iconCode}
+                                    iconUrl={dItem.day.iconUrl}
+                                    isDay={true}
+                                    provider={provider}
+                                    size={20}
+                                    className="w-5 h-5 sm:w-6 sm:h-6"
+                                  />
+                                </div>
+                                <div className="mt-0.5 sm:mt-1 flex flex-col items-center text-[10px] sm:text-xs text-blue-200 font-medium leading-tight">
+                                  {dItem.day.pop > 0 ? (
+                                    <span className="flex items-center gap-0.5">
+                                      <Droplets size={8} className="sm:w-2.5 sm:h-2.5" />
+                                      {dItem.day.pop}%
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] text-slate-400">0%</span>
+                                  )}
+                                  <PrecipDisplay
+                                    rain={dItem.day.rain}
+                                    snow={dItem.day.snow}
+                                    ice={dItem.day.ice}
+                                    total={dItem.day.total}
+                                  />
+                                </div>
                               </div>
-                              <div className="mt-0.5 sm:mt-1 flex flex-col items-center text-[10px] sm:text-xs text-blue-200 font-medium leading-tight">
-                                {dItem.night.pop > 0 ? (
-                                  <span className="flex items-center gap-0.5">
-                                    <Droplets size={8} className="sm:w-2.5 sm:h-2.5" />
-                                    {dItem.night.pop}%
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] text-slate-400">0%</span>
-                                )}
-                                <PrecipDisplay
-                                  rain={dItem.night.rain}
-                                  snow={dItem.night.snow}
-                                  ice={dItem.night.ice}
-                                  total={dItem.night.total}
-                                />
+
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[11px] sm:text-xs font-semibold text-amber-200 leading-tight">
+                                  День: <span className="text-xs sm:text-sm font-bold text-amber-300">{dItem.day.temp}°</span>
+                                </div>
+                                <div className="text-[10px] sm:text-xs text-slate-200 whitespace-normal leading-snug mt-0.5 sm:mt-1">
+                                  {dItem.day.phrase}
+                                </div>
                               </div>
                             </div>
 
-                            <div className="min-w-0 flex-1">
-                              <div className="text-[11px] sm:text-xs font-semibold text-indigo-200 leading-tight">
-                                Ночь: <span className="text-xs sm:text-sm font-bold text-indigo-300">{dItem.night.temp}°</span>
+                            {dItem.day.windSpeed !== null && (
+                              <div className="mt-1 sm:mt-1.5 pt-1 border-t border-white/10 text-[10px] sm:text-xs text-slate-300 flex items-center justify-end gap-1 whitespace-nowrap">
+                                <WindArrow deg={dItem.day.windDir} size={10} className="text-cyan-300" />
+                                <span>{dItem.day.windCard} {dItem.day.windSpeed} км/ч</span>
                               </div>
-                              <div className="text-[10px] sm:text-xs text-slate-200 whitespace-normal leading-snug mt-0.5 sm:mt-1">
-                                {dItem.night.phrase}
-                              </div>
-                            </div>
+                            )}
                           </div>
 
-                          {dItem.night.windSpeed !== null && (
-                            <div className="mt-1 sm:mt-1.5 pt-1 border-t border-white/10 text-[10px] sm:text-xs text-slate-300 flex items-center justify-end gap-1 whitespace-nowrap">
-                              <WindArrow deg={dItem.night.windDir} size={10} className="text-cyan-300" />
-                              <span>{dItem.night.windCard} {dItem.night.windSpeed} км/ч</span>
-                            </div>
-                          )}
-                        </div>
+                          {/* НОЧЬ */}
+                          <div className={`flex flex-col justify-between rounded-lg sm:rounded-xl p-1.5 sm:p-2.5 border transition-colors ${nightPrecipBg}`}>
+                            <div className="flex items-start gap-1.5 sm:gap-2.5 min-w-0">
+                              <div className="flex flex-col items-center justify-center shrink-0 w-8 sm:w-14 text-center">
+                                <div className="p-0.5 sm:p-1 rounded bg-indigo-500/10">
+                                  <WeatherIcon
+                                    iconCode={dItem.night.iconCode}
+                                    iconUrl={dItem.night.iconUrl}
+                                    isDay={false}
+                                    provider={provider}
+                                    size={20}
+                                    className="w-5 h-5 sm:w-6 sm:h-6"
+                                  />
+                                </div>
+                                <div className="mt-0.5 sm:mt-1 flex flex-col items-center text-[10px] sm:text-xs text-blue-200 font-medium leading-tight">
+                                  {dItem.night.pop > 0 ? (
+                                    <span className="flex items-center gap-0.5">
+                                      <Droplets size={8} className="sm:w-2.5 sm:h-2.5" />
+                                      {dItem.night.pop}%
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] text-slate-400">0%</span>
+                                  )}
+                                  <PrecipDisplay
+                                    rain={dItem.night.rain}
+                                    snow={dItem.night.snow}
+                                    ice={dItem.night.ice}
+                                    total={dItem.night.total}
+                                  />
+                                </div>
+                              </div>
 
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[11px] sm:text-xs font-semibold text-indigo-200 leading-tight">
+                                  Ночь: <span className="text-xs sm:text-sm font-bold text-indigo-300">{dItem.night.temp}°</span>
+                                </div>
+                                <div className="text-[10px] sm:text-xs text-slate-200 whitespace-normal leading-snug mt-0.5 sm:mt-1">
+                                  {dItem.night.phrase}
+                                </div>
+                              </div>
+                            </div>
+
+                            {dItem.night.windSpeed !== null && (
+                              <div className="mt-1 sm:mt-1.5 pt-1 border-t border-white/10 text-[10px] sm:text-xs text-slate-300 flex items-center justify-end gap-1 whitespace-nowrap">
+                                <WindArrow deg={dItem.night.windDir} size={10} className="text-cyan-300" />
+                                <span>{dItem.night.windCard} {dItem.night.windSpeed} км/ч</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           </>
         ) : null}
@@ -1577,7 +2079,7 @@ export default function App() {
             </div>
 
             <p className="text-xs text-slate-300 mb-3 leading-snug">
-              Ключи сохраняются локально или считываются из <code>.env</code> (переменные <code>VITE_TWC_API_KEY</code> и <code>VITE_ACCU_API_KEY</code>).
+              Ключи сохраняются локально или считываются из <code>.env</code> (<code>VITE_TWC_API_KEY</code>, <code>VITE_ACCU_API_KEY</code>, <code>VITE_GOOGLE_WEATHER_API_KEY</code>).
             </p>
 
             <div className="space-y-3">
@@ -1607,6 +2109,19 @@ export default function App() {
                 />
               </div>
 
+              <div>
+                <label className="text-xs font-semibold text-emerald-300 block mb-1">
+                  Google Weather API Key:
+                </label>
+                <input
+                  type="text"
+                  value={tempGoogleKey}
+                  onChange={(e) => setTempGoogleKey(e.target.value)}
+                  placeholder="API Key для Google Weather..."
+                  className="w-full px-3 py-1.5 text-xs rounded-xl bg-white/10 border border-white/20 text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
@@ -1620,10 +2135,13 @@ export default function App() {
                   onClick={() => {
                     setTempTwcKey('');
                     setTempAccuKey('');
+                    setTempGoogleKey('');
                     localStorage.removeItem('twc_api_key');
                     localStorage.removeItem('accu_api_key');
+                    localStorage.removeItem('google_weather_api_key');
                     setTwcKey('');
                     setAccuKey('');
+                    setGoogleKey('');
                     setIsSettingsOpen(false);
                   }}
                   className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 text-xs"
