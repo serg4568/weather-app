@@ -1147,7 +1147,7 @@ export default function App() {
           const [currentRes, hourlyRes, dailyRes] = await Promise.all([
             fetch(`https://weather.googleapis.com/v1/currentConditions:lookup?${baseParams}`),
             fetch(`https://weather.googleapis.com/v1/forecast/hours:lookup?${baseParams}&hours=24`),
-            fetch(`https://weather.googleapis.com/v1/forecast/days:lookup?${baseParams}&days=10`)
+            fetch(`https://weather.googleapis.com/v1/forecast/days:lookup?${baseParams}&days=10&pageSize=10`)
           ]);
 
           if (!currentRes.ok) throw new Error(`Текущие условия Google Weather: ${currentRes.status}`);
