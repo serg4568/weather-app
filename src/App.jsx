@@ -339,7 +339,7 @@ const adaptTwcData = (raw, pwsStationInfo = null) => {
         phrase: dp.wxPhraseLong?.[dIdx] || "--",
         pop: dp.precipChance?.[dIdx] ?? 0,
         rain: dRain, snow: dSnow, ice: dIce, total: dTotal,
-        windSpeed: dp.windSpeed?.[dIdx] ? Math.round(dp.windSpeed[dIdx]) : null,
+        windSpeed: dp.windSpeed?.[dIdx] !== null && dp.windSpeed?.[dIdx] !== undefined ? Math.round(dp.windSpeed[dIdx]) : null,
         windDir: dp.windDirection?.[dIdx] ?? 0,
         windCard: dp.windDirectionCardinal?.[dIdx] || ""
       },
@@ -352,7 +352,7 @@ const adaptTwcData = (raw, pwsStationInfo = null) => {
         phrase: dp.wxPhraseLong?.[nIdx] || "--",
         pop: dp.precipChance?.[nIdx] ?? 0,
         rain: nRain, snow: nSnow, ice: nIce, total: nTotal,
-        windSpeed: dp.windSpeed?.[nIdx] ? Math.round(dp.windSpeed[nIdx]) : null,
+        windSpeed: dp.windSpeed?.[nIdx] !== null && dp.windSpeed?.[nIdx] !== undefined ? Math.round(dp.windSpeed[nIdx]) : null,
         windDir: dp.windDirection?.[nIdx] ?? 0,
         windCard: dp.windDirectionCardinal?.[nIdx] || ""
       }
@@ -443,7 +443,7 @@ const adaptAccuWeatherData = (currentConditionsRaw, hourlyRaw, dailyRaw, minuteC
         phrase: d.LongPhrase || d.ShortPhrase || d.IconPhrase || "Ясно",
         pop: d.PrecipitationProbability ?? 0,
         rain: dRain, snow: dSnow, ice: dIce, total: dTotal,
-        windSpeed: d.Wind?.Speed?.Value ? Math.round(d.Wind.Speed.Value) : null,
+        windSpeed: d.Wind?.Speed?.Value !== undefined && d.Wind?.Speed?.Value !== null ? Math.round(d.Wind.Speed.Value) : null,
         windDir: d.Wind?.Direction?.Degrees ?? 0,
         windCard: d.Wind?.Direction?.Localized || ""
       },
@@ -454,7 +454,7 @@ const adaptAccuWeatherData = (currentConditionsRaw, hourlyRaw, dailyRaw, minuteC
         phrase: n.LongPhrase || n.ShortPhrase || n.IconPhrase || "Ясно",
         pop: n.PrecipitationProbability ?? 0,
         rain: nRain, snow: nSnow, ice: nIce, total: nTotal,
-        windSpeed: n.Wind?.Speed?.Value ? Math.round(n.Wind.Speed.Value) : null,
+        windSpeed: n.Wind?.Speed?.Value !== undefined && n.Wind?.Speed?.Value !== null ? Math.round(n.Wind.Speed.Value) : null,
         windDir: n.Wind?.Direction?.Degrees ?? 0,
         windCard: n.Wind?.Direction?.Localized || ""
       }
@@ -477,7 +477,6 @@ const parseGooglePrecip = (precipObj) => {
 
   if (qpf > 0) {
     if (type === "SNOW" || type === "BLOWING_SNOW" || type === "HEAVY_SNOW" || type === "LIGHT_SNOW") {
-      // В Google qpf в мм водного эквивалента; для единообразия вывода в см переводим (или отображаем как снег)
       snow = Number((qpf / 10).toFixed(1)) || qpf;
     } else if (type === "FREEZING_RAIN" || type === "SLEET" || type === "HAIL" || type === "ICE_PELLETS") {
       ice = qpf;
@@ -918,7 +917,10 @@ export default function App() {
                     precipChance: [63, 88, 65, 70, 66, 80, 25, 16, 5, 19, 10, 15, 20, 30, 45, 50, 60, 55, 20, 15, 10, 10, 5, 10, 25, 30, 40, 35, 15, 20],
                     qpfRain: [0, 0, 0, 0, 0, 0.8].concat(Array(24).fill(0)),
                     qpfSnow: [0.5, 1.2, 0.4, 1.0, 1.5, 0.4].concat(Array(24).fill(0)),
-                    qpfIce: [0, 0, 0, 0, 0.2, 0].concat(Array(24).fill(0))
+                    qpfIce: [0, 0, 0, 0, 0.2, 0].concat(Array(24).fill(0)),
+                    windSpeed: Array.from({ length: 30 }, (_, i) => 12 + (i % 8)),
+                    windDirection: Array.from({ length: 30 }, (_, i) => (110 + i * 15) % 360),
+                    windDirectionCardinal: Array.from({ length: 30 }, (_, i) => ["ВЮВ", "ЮВ", "Ю", "ЮЗ", "З", "СЗ"][i % 6])
                   }]
                 }
               }, {
@@ -999,14 +1001,16 @@ export default function App() {
                       LongPhrase: "Преимущественно облачно",
                       PrecipitationProbability: i < 3 ? 65 : 15,
                       Rain: { Value: 0 },
-                      Snow: { Value: i < 3 ? 0.9 : 0 }
+                      Snow: { Value: i < 3 ? 0.9 : 0 },
+                      Wind: { Speed: { Value: 14 + (i % 5) }, Direction: { Degrees: 145, Localized: "ЮВ" } }
                     },
                     Night: { 
                       Icon: i < 3 ? 22 : 35, 
                       LongPhrase: "Облачно и морозно",
                       PrecipitationProbability: i < 3 ? 80 : 18,
                       Rain: { Value: 0 },
-                      Snow: { Value: i < 3 ? 1.2 : 0 }
+                      Snow: { Value: i < 3 ? 1.2 : 0 },
+                      Wind: { Speed: { Value: 10 + (i % 4) }, Direction: { Degrees: 160, Localized: "ЮЮВ" } }
                     }
                   }))
                 },
@@ -1755,7 +1759,7 @@ export default function App() {
               </div>
 
               {dailyViewMode === 'chart' ? (
-                /* ВИД 1: ВЕРТИКАЛЬНЫЙ ГРАФИК ПО ДНЯМ С КОЛИЧЕСТВОМ ОСАДКОВ */
+                /* ВИД 1: ВЕРТИКАЛЬНЫЙ ГРАФИК ПО ДНЯМ С ОСАДКАМИ И ВЕТРОМ */
                 <div
                   ref={dailyChartScrollRef}
                   className="flex overflow-x-auto pb-2 pt-1 scroll-smooth divide-x divide-white/10"
@@ -1776,7 +1780,7 @@ export default function App() {
                     return (
                       <div
                         key={dayIdx}
-                        className={`min-w-[4.75rem] w-[4.75rem] sm:min-w-[5.4rem] sm:w-[5.4rem] shrink-0 flex flex-col items-center justify-between px-1.5 py-2 transition-colors ${
+                        className={`min-w-[5rem] w-[5rem] sm:min-w-[5.75rem] sm:w-[5.75rem] shrink-0 flex flex-col items-center justify-between px-1.5 py-2 transition-colors ${
                           isToday ? 'bg-white/[0.06] rounded-xl' : 'hover:bg-white/[0.03]'
                         }`}
                       >
@@ -1796,8 +1800,8 @@ export default function App() {
                           </span>
                         </div>
 
-                        {/* Дневная иконка, вероятность и количество осадков */}
-                        <div className="flex flex-col items-center justify-start min-h-[4.25rem] mb-2">
+                        {/* Дневной блок: иконка, вероятность, количество осадков и ветер */}
+                        <div className="flex flex-col items-center justify-start min-h-[5.4rem] mb-2 w-full">
                           <WeatherIcon
                             iconCode={dItem.day.iconCode}
                             iconUrl={dItem.day.iconUrl}
@@ -1815,6 +1819,13 @@ export default function App() {
                             ice={dItem.day.ice}
                             total={dItem.day.total}
                           />
+                          {dItem.day.windSpeed !== null && (
+                            <div className="flex items-center justify-center gap-0.5 text-[10px] text-cyan-200/90 mt-1 whitespace-nowrap">
+                              <WindArrow deg={dItem.day.windDir} size={9} className="text-cyan-400 shrink-0" />
+                              {dItem.day.windCard && <span className="font-medium">{dItem.day.windCard}</span>}
+                              <span className="text-slate-300">{dItem.day.windSpeed}</span>
+                            </div>
+                          )}
                         </div>
 
                         {/* Вертикальный температурный диапазон (капсула с макс сверху и мин снизу) */}
@@ -1846,8 +1857,8 @@ export default function App() {
                           </div>
                         </div>
 
-                        {/* Ночная иконка, вероятность и количество осадков */}
-                        <div className="flex flex-col items-center justify-start min-h-[4.25rem] mt-3 pt-2 border-t border-white/5 w-full">
+                        {/* Ночной блок: иконка, вероятность, количество осадков и ветер */}
+                        <div className="flex flex-col items-center justify-start min-h-[5.4rem] mt-3 pt-2 border-t border-white/5 w-full">
                           <WeatherIcon
                             iconCode={dItem.night.iconCode}
                             iconUrl={dItem.night.iconUrl}
@@ -1865,6 +1876,13 @@ export default function App() {
                             ice={dItem.night.ice}
                             total={dItem.night.total}
                           />
+                          {dItem.night.windSpeed !== null && (
+                            <div className="flex items-center justify-center gap-0.5 text-[10px] text-cyan-200/90 mt-1 whitespace-nowrap">
+                              <WindArrow deg={dItem.night.windDir} size={9} className="text-cyan-400 shrink-0" />
+                              {dItem.night.windCard && <span className="font-medium">{dItem.night.windCard}</span>}
+                              <span className="text-slate-300">{dItem.night.windSpeed}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
